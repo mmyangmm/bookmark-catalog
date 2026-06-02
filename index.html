@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#4f7cff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="書籤目錄">
+<title>書籤目錄</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+<link rel="apple-touch-icon" href="./assets/icon.svg">
+<script src="./firebase-config.js?v=2"></script>
+<style>
+  :root {
+    --accent: #4f7cff;
+    --accent-light: #eef2ff;
+    --accent-hover: #3a67e8;
+    --bg: #f2f4f9;
+    --surface: #ffffff;
+    --border: #e4e8f0;
+    --text: #1a1d2e;
+    --text-muted: #7a8099;
+    --danger: #e05252;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Topbar ── */
+  #topbar {
+    background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  #back-btn {
+    padding: 7px 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text-muted);
+    display: none;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.12s, color 0.12s;
+    white-space: nowrap;
+  }
+  #back-btn:hover { background: var(--border); color: var(--text); }
+  #breadcrumb {
+    font-size: 17px;
+    font-weight: 700;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #breadcrumb .cat-emoji { font-size: 20px; }
+  #search-box {
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+    width: 210px;
+    outline: none;
+    background: var(--bg);
+    color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s, width 0.2s;
+  }
+  #search-box:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,124,255,0.12);
+    width: 260px;
+    background: #fff;
+  }
+  #btn-add-link {
+    padding: 8px 18px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  #btn-add-link:hover { background: var(--accent-hover); }
+  #btn-edit-home {
+    padding: 8px 16px;
+    background: var(--bg);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    display: none;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  #btn-edit-home:hover { background: var(--border); color: var(--text); }
+  #btn-edit-home.active {
+    background: var(--accent-light);
+    color: var(--accent);
+    border-color: rgba(79,124,255,0.25);
+  }
+  #btn-cloud,
+  #btn-data {
+    padding: 8px 14px;
+    background: var(--bg);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  #btn-cloud:hover,
+  #btn-data:hover { background: var(--border); color: var(--text); }
+  #btn-cloud.connected {
+    background: #eaf8ef;
+    color: #2f7a4a;
+    border-color: #bfe3cb;
+  }
+  #btn-cloud.syncing {
+    background: var(--accent-light);
+    color: var(--accent);
+    border-color: rgba(79,124,255,0.25);
+  }
+
+  /* ── Content ── */
+  #content { flex: 1; overflow-y: auto; }
+
+  /* ── HOME: folder grid ── */
+  #home-view { padding: 40px 32px 70px; }
+  #folder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 190px);
+    gap: 36px 28px;
+    justify-content: center;
+  }
+
+  .folder-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 11px;
+    cursor: pointer;
+    position: relative;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: transform 0.14s cubic-bezier(0.22,1,0.36,1), opacity 0.1s;
+    will-change: transform;
+  }
+  .folder-icon {
+    width: 150px;
+    height: 150px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 34px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px 12px 14px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.03);
+    transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s;
+    overflow: hidden;
+    position: relative;
+  }
+  .folder-card:hover .folder-icon {
+    transform: scale(1.08) translateY(-4px);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.14);
+  }
+  .folder-card:active .folder-icon {
+    transform: scale(0.97);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+  }
+  .folder-emoji { font-size: 54px; line-height: 1.1; }
+  .folder-emoji.sm { font-size: 38px; }
+  .folder-favicons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .folder-favicons.one   { grid-template-columns: 1fr; }
+  .folder-favicons.three { grid-template-columns: 1fr 1fr; }
+  .folder-fav-img {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: contain;
+    background: var(--bg);
+    border: 0.5px solid rgba(0,0,0,0.06);
+  }
+  .folder-name {
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    max-width: 172px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .folder-count { font-size: 13px; color: var(--text-muted); margin-top: -5px; }
+
+  /* folder edit controls */
+  .folder-acts {
+    display: flex;
+    position: absolute;
+    top: 8px; right: 28px;
+    gap: 4px;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .folder-act-btn {
+    width: 28px; height: 28px;
+    border: none;
+    background: #fff;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 13px;
+    display: none; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+    transition: background 0.12s, transform 0.1s;
+    pointer-events: auto;
+  }
+  .folder-card:hover .folder-act-btn.edit { display: flex; }
+  .home-editing .folder-act-btn.del { display: flex; }
+  .folder-act-btn:hover { transform: scale(1.12); }
+  .folder-act-btn.del:hover { background: #ffeaea; }
+  .home-editing .folder-card-sortable { cursor: grab; touch-action: none; }
+  .home-editing .folder-card-sortable:active { cursor: grabbing; }
+  .home-editing .folder-card-sortable:hover .folder-icon {
+    transform: none;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.03);
+  }
+  .folder-card.dragging {
+    opacity: 0.5;
+  }
+  .home-editing .folder-card.dragging .folder-icon {
+    transform: scale(1.03);
+    box-shadow: 0 12px 34px rgba(0,0,0,0.13);
+  }
+  .folder-card.drop-target .folder-icon {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,124,255,0.18), 0 16px 40px rgba(0,0,0,0.14);
+  }
+
+  /* add-folder ghost card */
+  .folder-card-add .folder-icon {
+    background: transparent;
+    border: 2px dashed var(--border);
+    box-shadow: none;
+    font-size: 38px;
+    color: var(--text-muted);
+  }
+  .folder-card-add:hover .folder-icon {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: scale(1.06) translateY(-2px);
+    box-shadow: none;
+  }
+
+  /* ── CAT / SEARCH view ── */
+  #cat-view, #search-view { display: none; }
+  #cat-view.active, #search-view.active { display: block; }
+  #home-view.hidden { display: none; }
+
+  .bm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+    padding: 24px;
+  }
+
+  /* ── Bookmark cards ── */
+  .bookmark-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: pointer;
+    transition: box-shadow 0.14s, border-color 0.14s, transform 0.14s cubic-bezier(0.22,1,0.36,1), opacity 0.1s;
+    will-change: transform;
+    position: relative;
+    text-decoration: none;
+    color: inherit;
+  }
+  .bookmark-card:hover {
+    box-shadow: 0 4px 20px rgba(0,0,0,0.09);
+    border-color: #c8d4f8;
+    transform: translateY(-1px);
+  }
+  .card-top { display: flex; align-items: flex-start; gap: 10px; }
+  .card-favicon {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    object-fit: contain;
+    flex-shrink: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+  .card-favicon-placeholder {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    background: var(--accent-light);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+  .card-title {
+    font-size: 15px; font-weight: 600; line-height: 1.4; flex: 1;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .card-desc {
+    font-size: 13px; color: var(--text-muted); line-height: 1.5;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .card-url { font-size: 12px; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-footer {
+    display: flex; align-items: center; justify-content: space-between; margin-top: 2px;
+  }
+  .card-cat-tag {
+    font-size: 12px; padding: 3px 9px; border-radius: 10px;
+    background: var(--accent-light); color: var(--accent); font-weight: 500;
+  }
+  .card-actions {
+    display: flex; gap: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s;
+  }
+  .bookmark-card:hover .card-actions,
+  .card-actions:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .card-btn {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; font-size: 14px;
+    padding: 4px 8px; color: var(--text-muted);
+    transition: color 0.12s, background 0.12s; line-height: 1;
+  }
+  .card-btn:hover { color: var(--text); background: var(--border); }
+  .card-btn.del:hover { color: var(--danger); border-color: var(--danger); }
+  .card-date { font-size: 12px; color: var(--text-muted); }
+
+  .cat-sorting .bookmark-card-sortable {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+  .cat-sorting .bookmark-card-sortable:active { cursor: grabbing; }
+  .cat-sorting .bookmark-card-sortable:hover { transform: none; }
+  .bookmark-card.dragging {
+    opacity: 0.5;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,124,255,0.14);
+  }
+
+  /* ── Empty / section labels ── */
+  .view-empty {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 40vh; gap: 12px; color: var(--text-muted);
+  }
+  .view-empty .ei { font-size: 48px; }
+  .view-empty p { font-size: 15px; }
+  .view-empty small { font-size: 13px; }
+
+  .section-label {
+    font-size: 12px; font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 20px 24px 4px;
+  }
+
+  /* ── Modals ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.4);
+    z-index: 100; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  #cat-modal.from-link-select { z-index: 130; }
+  .modal {
+    background: var(--surface); border-radius: 14px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+    width: 100%; max-width: 480px; max-height: 90vh;
+    overflow-y: auto; animation: slideUp 0.2s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(12px); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+  }
+  .modal-header {
+    padding: 20px 20px 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .modal-header h2 { font-size: 17px; font-weight: 700; }
+  .modal-close {
+    background: var(--bg); border: none; border-radius: 50%;
+    width: 30px; height: 30px; cursor: pointer; font-size: 16px;
+    color: var(--text-muted); display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s;
+  }
+  .modal-close:hover { background: var(--border); color: var(--text); }
+  .modal-body { padding: 16px 20px 20px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label {
+    display: block; font-size: 12px; font-weight: 600;
+    color: var(--text-muted); margin-bottom: 5px;
+    text-transform: uppercase; letter-spacing: 0.4px;
+  }
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    width: 100%; padding: 9px 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 14px; outline: none;
+    background: var(--bg); color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    font-family: inherit;
+  }
+  .form-group input:focus,
+  .form-group select:focus,
+  .form-group textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,124,255,0.12);
+    background: #fff;
+  }
+  .form-group textarea { resize: vertical; min-height: 70px; }
+  .url-row { display: flex; gap: 8px; align-items: flex-start; }
+  .url-row input { flex: 1; }
+  #btn-fetch {
+    padding: 9px 14px; background: var(--accent); color: #fff;
+    border: none; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.15s;
+  }
+  #btn-fetch:hover { background: var(--accent-hover); }
+  #btn-fetch:disabled { background: #a0b4f0; cursor: not-allowed; }
+  #fetch-status { font-size: 12px; color: var(--text-muted); margin-top: 5px; min-height: 18px; }
+  #fetch-status.ok { color: #3da35d; }
+  #fetch-status.err { color: var(--danger); }
+
+  /* duplicate warning */
+  #dup-warning {
+    display: none;
+    background: #fff8e6; border: 1px solid #f5c842;
+    border-radius: 8px; padding: 10px 12px;
+    font-size: 13px; color: #7a5c00;
+    margin-bottom: 14px; gap: 8px;
+    align-items: flex-start;
+  }
+  #dup-warning.show { display: flex; }
+
+  .emoji-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+  .emoji-opt {
+    width: 34px; height: 34px;
+    border: 2px solid var(--border); border-radius: 8px;
+    background: var(--bg); cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .emoji-opt:hover, .emoji-opt.selected { border-color: var(--accent); background: var(--accent-light); }
+  .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .btn-cancel {
+    padding: 9px 16px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 14px; cursor: pointer; color: var(--text-muted); transition: background 0.12s;
+  }
+  .btn-cancel:hover { background: var(--border); }
+  .btn-secondary {
+    padding: 9px 16px; background: var(--accent-light);
+    border: 1px solid rgba(79,124,255,0.25); border-radius: 8px;
+    font-size: 14px; font-weight: 600; cursor: pointer; color: var(--accent);
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .btn-secondary:hover { background: #e3e9ff; border-color: rgba(79,124,255,0.45); }
+  .btn-secondary:disabled { opacity: 0.65; cursor: not-allowed; }
+  .btn-primary {
+    padding: 9px 20px; background: var(--accent); color: #fff;
+    border: none; border-radius: 8px; font-size: 14px;
+    font-weight: 600; cursor: pointer; transition: background 0.15s;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  /* ── URL Slots (new-mode multi-add) ── */
+  .url-slot {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    margin-bottom: 10px;
+    background: var(--bg);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .url-slot:focus-within { border-color: var(--accent); background: #fff; }
+  .slot-header { display: flex; align-items: center; gap: 7px; }
+  .slot-num {
+    font-size: 11px; font-weight: 700; color: var(--text-muted);
+    background: var(--border); border-radius: 50%;
+    width: 19px; height: 19px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot-favicon { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; flex-shrink: 0; }
+  .slot-fav-ph  { font-size: 13px; flex-shrink: 0; }
+  .slot-url-input {
+    flex: 1; padding: 6px 10px;
+    border: 1px solid var(--border); border-radius: 7px;
+    font-size: 13px; outline: none;
+    background: #fff; color: var(--text); font-family: inherit;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    min-width: 0;
+  }
+  .slot-url-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,124,255,0.12); }
+  .slot-st { font-size: 11px; white-space: nowrap; flex-shrink: 0; min-width: 16px; text-align: center; }
+  .slot-st.ok  { color: #3da35d; }
+  .slot-st.err { color: var(--danger); }
+  .slot-title-input,
+  .slot-desc-input {
+    width: 100%; margin-top: 7px;
+    padding: 6px 10px;
+    border: 1px solid var(--border); border-radius: 7px;
+    font-size: 13px; outline: none;
+    background: #fff; color: var(--text); font-family: inherit;
+    transition: border-color 0.15s;
+  }
+  .slot-desc-input { min-height: 46px; resize: vertical; line-height: 1.45; }
+  .slot-title-input:focus,
+  .slot-desc-input:focus { border-color: var(--accent); }
+  .slot-title-input::placeholder,
+  .slot-desc-input::placeholder { color: var(--text-muted); }
+  .slot-dup {
+    font-size: 12px; color: #7a5c00;
+    background: #fff8e6; border: 1px solid #f5c842;
+    border-radius: 6px; padding: 4px 8px; margin-top: 6px;
+    display: none;
+  }
+  #new-mode-section { display: none; }
+  #edit-mode-section { display: none; }
+
+  /* ── Cloud + backup modal ── */
+  .cloud-status-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .cloud-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent-light);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .cloud-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .cloud-title { font-size: 14px; font-weight: 700; }
+  .cloud-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+  .cloud-actions,
+  .data-actions {
+    display: grid;
+    gap: 8px;
+  }
+  .cloud-actions button,
+  .data-actions button {
+    justify-content: center;
+    width: 100%;
+  }
+  .data-summary {
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 600px) {
+    #folder-grid { grid-template-columns: repeat(auto-fill, 130px); gap: 18px; }
+    .folder-icon { width: 100px; height: 100px; border-radius: 22px; }
+    .folder-emoji { font-size: 36px; }
+    .bm-grid { grid-template-columns: 1fr; padding: 14px; }
+    #search-box { width: 140px; }
+    #search-box:focus { width: 180px; }
+    #btn-cloud,
+    #btn-data { padding: 8px 10px; }
+    #btn-cloud span,
+    #btn-data span { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Topbar ── -->
+<div id="topbar">
+  <button id="back-btn" onclick="goHome()">← 返回</button>
+  <div id="breadcrumb">🔖 書籤目錄</div>
+  <input id="search-box" type="search" placeholder="搜尋書籤…" oninput="onSearch()">
+  <button id="btn-edit-home" onclick="toggleSortButton()">排序</button>
+  <button id="btn-cloud" type="button" onclick="openCloudModal(event)">☁ <span>Firebase</span></button>
+  <button id="btn-data" onclick="openDataModal()">⇅ <span>JSON</span></button>
+  <button id="btn-add-link" onclick="openLinkModal()">＋ 新增書籤</button>
+</div>
+
+<!-- ── Content ── -->
+<div id="content">
+
+  <!-- Home: folder grid -->
+  <div id="home-view">
+    <div id="folder-grid"></div>
+  </div>
+
+  <!-- Category: bookmark list -->
+  <div id="cat-view">
+    <div id="bm-grid" class="bm-grid"></div>
+    <div id="bm-empty" class="view-empty" style="display:none">
+      <div class="ei">📭</div>
+      <p>這個分類還沒有書籤</p>
+      <small>點右上角「＋ 新增書籤」開始收藏</small>
+    </div>
+  </div>
+
+  <!-- Search results -->
+  <div id="search-view">
+    <div class="section-label" id="search-label"></div>
+    <div id="search-grid" class="bm-grid"></div>
+    <div id="search-empty" class="view-empty" style="display:none">
+      <div class="ei">🔍</div>
+      <p>找不到符合的書籤</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Category Modal ── -->
+<div class="modal-overlay" id="cat-modal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2 id="cat-modal-title">新增分類</h2>
+      <button class="modal-close" onclick="closeCatModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>分類名稱</label>
+        <input id="cat-name-input" type="text" placeholder="輸入分類名稱" maxlength="30">
+      </div>
+      <div class="form-group">
+        <label>圖示</label>
+        <div class="emoji-picker" id="emoji-picker"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-cancel" onclick="closeCatModal()">取消</button>
+        <button class="btn-primary" onclick="saveCategory()">儲存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Link Modal ── -->
+<div class="modal-overlay" id="link-modal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2 id="link-modal-title">新增書籤</h2>
+      <button class="modal-close" onclick="closeLinkModal()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <!-- ── NEW MODE: 3 URL slots ── -->
+      <div id="new-mode-section">
+        <div class="url-slot" id="slot-0">
+          <div class="slot-header">
+            <span class="slot-num">1</span>
+            <img class="slot-favicon" id="slot-fav-0" style="display:none" onerror="this.style.display='none'">
+            <span class="slot-fav-ph" id="slot-fav-ph-0">🔗</span>
+            <input class="slot-url-input" id="slot-url-0" type="url" placeholder="https://…" oninput="onSlotInput(0)">
+            <span class="slot-st" id="slot-st-0"></span>
+          </div>
+          <input class="slot-title-input" id="slot-title-0" type="text" placeholder="標題（自動擷取）">
+          <textarea class="slot-desc-input" id="slot-desc-0" placeholder="描述（自動擷取，可編輯）"></textarea>
+          <div class="slot-dup" id="slot-dup-0"></div>
+        </div>
+        <div class="url-slot" id="slot-1">
+          <div class="slot-header">
+            <span class="slot-num">2</span>
+            <img class="slot-favicon" id="slot-fav-1" style="display:none" onerror="this.style.display='none'">
+            <span class="slot-fav-ph" id="slot-fav-ph-1">🔗</span>
+            <input class="slot-url-input" id="slot-url-1" type="url" placeholder="https://…（選填）" oninput="onSlotInput(1)">
+            <span class="slot-st" id="slot-st-1"></span>
+          </div>
+          <input class="slot-title-input" id="slot-title-1" type="text" placeholder="標題（自動擷取）">
+          <textarea class="slot-desc-input" id="slot-desc-1" placeholder="描述（自動擷取，可編輯）"></textarea>
+          <div class="slot-dup" id="slot-dup-1"></div>
+        </div>
+        <div class="url-slot" id="slot-2">
+          <div class="slot-header">
+            <span class="slot-num">3</span>
+            <img class="slot-favicon" id="slot-fav-2" style="display:none" onerror="this.style.display='none'">
+            <span class="slot-fav-ph" id="slot-fav-ph-2">🔗</span>
+            <input class="slot-url-input" id="slot-url-2" type="url" placeholder="https://…（選填）" oninput="onSlotInput(2)">
+            <span class="slot-st" id="slot-st-2"></span>
+          </div>
+          <input class="slot-title-input" id="slot-title-2" type="text" placeholder="標題（自動擷取）">
+          <textarea class="slot-desc-input" id="slot-desc-2" placeholder="描述（自動擷取，可編輯）"></textarea>
+          <div class="slot-dup" id="slot-dup-2"></div>
+        </div>
+        <div class="form-group" style="margin-top:4px">
+          <label>分類</label>
+          <select id="link-cat-new" onchange="onCatSelectChange('new')"><option value="">— 未分類 —</option></select>
+        </div>
+        <div class="form-actions">
+          <button class="btn-cancel" onclick="closeLinkModal()">取消</button>
+          <button class="btn-secondary" id="fetch-new-btn" onclick="fetchAllSlots()">擷取資訊</button>
+          <button class="btn-primary" id="save-new-btn" onclick="saveLink()">儲存</button>
+        </div>
+      </div>
+
+      <!-- ── EDIT MODE: single form ── -->
+      <div id="edit-mode-section">
+        <div id="dup-warning">
+          <span>⚠️</span>
+          <span id="dup-msg"></span>
+        </div>
+        <div class="form-group">
+          <label>網址</label>
+          <div class="url-row">
+            <input id="link-url" type="url" placeholder="https://…" oninput="onUrlInput()">
+            <button id="btn-fetch" onclick="fetchMeta()">擷取資訊</button>
+          </div>
+          <div id="fetch-status"></div>
+        </div>
+        <div class="form-group">
+          <label>標題</label>
+          <input id="link-title" type="text" placeholder="頁面標題（可手動輸入）">
+        </div>
+        <div class="form-group">
+          <label>描述（選填）</label>
+          <textarea id="link-desc" placeholder="簡短說明這個網頁的用途…"></textarea>
+        </div>
+        <div class="form-group">
+          <label>分類</label>
+          <select id="link-cat" onchange="onCatSelectChange('edit')"><option value="">— 未分類 —</option></select>
+        </div>
+        <div class="form-actions">
+          <button class="btn-cancel" onclick="closeLinkModal()">取消</button>
+          <button class="btn-primary" id="save-link-btn" onclick="saveLink()">儲存</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ── Firebase Cloud Modal ── -->
+<div class="modal-overlay" id="cloud-modal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>Firebase 同步</h2>
+      <button class="modal-close" onclick="closeCloudModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="cloud-status-row">
+        <div class="cloud-avatar" id="cloud-avatar">☁</div>
+        <div>
+          <div class="cloud-title" id="cloud-title">準備同步</div>
+          <div class="cloud-sub" id="cloud-status">Firebase 準備中</div>
+        </div>
+      </div>
+      <div class="cloud-actions">
+        <button class="btn-primary" id="cloud-sign-in" type="button" onclick="signInWithGoogle()">使用 Google 登入</button>
+        <button class="btn-secondary" id="cloud-sync-now" type="button" onclick="performCloudSync('manual', true)">立即同步</button>
+        <button class="btn-cancel" id="cloud-sign-out" type="button" onclick="signOutGoogle()">登出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── JSON Backup Modal ── -->
+<div class="modal-overlay" id="data-modal">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>JSON 備份</h2>
+      <button class="modal-close" onclick="closeDataModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="data-summary" id="data-summary"></div>
+      <div class="data-actions">
+        <button class="btn-primary" onclick="exportJson()">匯出 JSON</button>
+        <button class="btn-secondary" onclick="document.getElementById('import-json-input').click()">匯入 JSON</button>
+        <input type="file" id="import-json-input" accept=".json,application/json" style="display:none" onchange="importJson(event)">
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Storage keys ──
+const CATS_KEY  = 'bm_categories_v1';
+const LINKS_KEY = 'bm_links_v1';
+const FIREBASE_SDK_VERSION = '12.13.0';
+
+let firebaseInitializing = true;
+let firebaseConfigured = false;
+let firebaseApp = null;
+let firebaseAuth = null;
+let firebaseDb = null;
+let firebaseModules = null;
+let firebaseUser = null;
+let cloudSyncTimer = null;
+let cloudSyncInFlight = false;
+let cloudMergeInProgress = false;
+let cloudStatusMessage = '';
+
+// ── State ──
+let cats  = normalizeCategories(load(CATS_KEY));
+let links = normalizeLinks(load(LINKS_KEY), cats);
+let view  = 'home'; // 'home' | 'cat' | 'search'
+let currentCat  = null; // catId or '__uncat__'
+let prevView    = 'home';
+let searchQuery = '';
+let homeEditMode = false;
+let bookmarkSortMode = false;
+let pointerDrag = null;
+let editCatId   = null;
+let editLinkId  = null;
+let pendingCatSelectMode = null;
+let pendingCatSelectPrevious = '';
+let _pendingFaviconUrl = null;
+let _autoFetchTimer    = null;
+let slots = Array.from({length:3}, () => ({url:'', title:'', desc:'', faviconUrl:null, timer:null}));
+
+const EMOJIS = [
+  '📁','🗂','💼','🏠','🛒','💡','🎨','🎵','📚','🎮','🌍','🍕',
+  '💰','🏋','✈','🔬','💻','📱','🎬','📰','🧪','⚙','🔒','❤',
+  '👕','👗','🧥','👖','👟','🧢','💄','💍','🧳','🎒','🧸','🪴',
+  '🎸','🎹','🎧','🎤','🥁','🎷','🎻','📷','📸','🎥','🖼','🎞',
+  '🚗','🚲','🚆','🛠','🔧','🧰','📝','📌','📊','🗓','🧾','🏥',
+  '🧘','☕','🍜','🍰','🐾','⭐','🚀','🔖',
+];
+const ADD_CAT_OPTION = '__add_category__';
+const REORDER_TRANSITION = 'transform 0.14s cubic-bezier(0.22,1,0.36,1), opacity 0.1s';
+let selectedEmoji = '📁';
+
+function load(k) {
+  try {
+    const raw = localStorage.getItem(k);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    console.warn(`無法讀取 ${k}`, err);
+    return null;
+  }
+}
+function save(k, v, options = {}) {
+  try { localStorage.setItem(k, JSON.stringify(v)); }
+  catch (err) { console.warn(`無法儲存 ${k}`, err); }
+  if (options.sync !== false && (k === CATS_KEY || k === LINKS_KEY)) {
+    queueCloudSync(k === CATS_KEY ? 'categories' : 'links');
+  }
+}
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+function jsArg(v) { return esc(JSON.stringify(String(v ?? ''))); }
+function textValue(v) { return v == null ? '' : String(v); }
+function fallbackId(prefix, index) { return `${prefix}_${Date.now()}_${index}`; }
+function normalizeCategories(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value.map((cat, index) => {
+    if (!cat || typeof cat !== 'object') return null;
+    let id = textValue(cat.id).trim() || fallbackId('cat', index);
+    if (seen.has(id)) id = fallbackId('cat', index);
+    seen.add(id);
+    return {
+      id,
+      name: textValue(cat.name).trim() || `分類 ${index + 1}`,
+      emoji: textValue(cat.emoji).trim() || '📁',
+    };
+  }).filter(Boolean);
+}
+function normalizeLinks(value, normalizedCats) {
+  if (!Array.isArray(value)) return [];
+  const catIds = new Set(normalizedCats.map(cat => cat.id));
+  const seen = new Set();
+  return value.map((link, index) => {
+    if (!link || typeof link !== 'object') return null;
+    const url = textValue(link.url).trim();
+    if (!isValidUrl(url)) return null;
+
+    let id = textValue(link.id).trim() || fallbackId('link', index);
+    if (seen.has(id)) id = fallbackId('link', index);
+    seen.add(id);
+
+    const rawCatId = textValue(link.catId);
+    const createdAt = Number(link.createdAt);
+    return {
+      id,
+      url,
+      title: textValue(link.title).trim() || getDomain(url) || url,
+      desc: textValue(link.desc).trim(),
+      catId: catIds.has(rawCatId) ? rawCatId : '',
+      faviconUrl: textValue(link.faviconUrl).trim() || null,
+      sortOrder: Number.isFinite(Number(link.sortOrder)) ? Number(link.sortOrder) : (Number.isFinite(createdAt) ? createdAt : Date.now() + index),
+      createdAt: Number.isFinite(createdAt) ? createdAt : Date.now() + index,
+    };
+  }).filter(Boolean);
+}
+function getDomain(url) { try { return new URL(url).hostname; } catch { return ''; } }
+function isValidUrl(s) {
+  try { const u = new URL(s); return u.protocol==='http:'||u.protocol==='https:'; } catch { return false; }
+}
+function formatDate(ts) {
+  const safeTs = Number.isFinite(Number(ts)) ? Number(ts) : Date.now();
+  const diff = Date.now() - safeTs, d = new Date(safeTs), now = new Date();
+  if (diff < 60000) return '剛剛';
+  if (diff < 3600000) return Math.floor(diff/60000) + ' 分鐘前';
+  if (diff < 86400000) return Math.floor(diff/3600000) + ' 小時前';
+  if (d.getFullYear()===now.getFullYear()) return `${d.getMonth()+1}/${d.getDate()}`;
+  return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`;
+}
+function linkOrderValue(link) {
+  const order = Number(link && link.sortOrder);
+  if (Number.isFinite(order)) return order;
+  const created = Number(link && link.createdAt);
+  return Number.isFinite(created) ? created : 0;
+}
+function compareLinksByOrder(a, b) {
+  return linkOrderValue(b) - linkOrderValue(a) || Number(b.createdAt || 0) - Number(a.createdAt || 0);
+}
+
+// ── Duplicate detection ──
+function findDuplicate(url, excludeId) {
+  const norm = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  return links.find(l => l.id !== excludeId && norm(l.url) === norm(url));
+}
+
+// ── View management ──
+function render() {
+  const homeEl   = document.getElementById('home-view');
+  const catEl    = document.getElementById('cat-view');
+  const searchEl = document.getElementById('search-view');
+  const backBtn  = document.getElementById('back-btn');
+  const editBtn  = document.getElementById('btn-edit-home');
+  const bc       = document.getElementById('breadcrumb');
+
+  if (view !== 'home') homeEditMode = false;
+  if (view !== 'cat') bookmarkSortMode = false;
+
+  homeEl.className   = view === 'home'   ? (homeEditMode ? 'home-editing' : '') : 'hidden';
+  catEl.className    = view === 'cat'    ? `active${bookmarkSortMode ? ' cat-sorting' : ''}` : '';
+  searchEl.className = view === 'search' ? 'active' : '';
+  editBtn.style.display = view === 'home' || view === 'cat' ? 'flex' : 'none';
+  editBtn.textContent = view === 'cat' ? (bookmarkSortMode ? '完成' : '排序') : (homeEditMode ? '完成' : '排序');
+  editBtn.classList.toggle('active', view === 'cat' ? bookmarkSortMode : homeEditMode);
+
+  if (view === 'home') {
+    backBtn.style.display = 'none';
+    bc.innerHTML = '🔖 書籤目錄';
+    renderHome();
+  } else if (view === 'cat') {
+    backBtn.style.display = 'flex';
+    const cat = cats.find(c => c.id === currentCat);
+    const label = currentCat === '__uncat__'
+      ? '<span class="cat-emoji">📂</span> 未分類'
+      : cat ? `<span class="cat-emoji">${cat.emoji}</span> ${esc(cat.name)}` : '?';
+    bc.innerHTML = label;
+    renderBookmarks();
+  } else if (view === 'search') {
+    backBtn.style.display = 'flex';
+    bc.innerHTML = `🔍 搜尋`;
+    renderSearch();
+  }
+}
+
+function goHome() {
+  searchQuery = '';
+  document.getElementById('search-box').value = '';
+  view = 'home'; currentCat = null;
+  render();
+}
+
+function openFolder(id) {
+  view = 'cat'; currentCat = id; prevView = 'cat';
+  render();
+}
+
+function toggleSortButton() {
+  if (view === 'home') {
+    homeEditMode = !homeEditMode;
+  } else if (view === 'cat') {
+    bookmarkSortMode = !bookmarkSortMode;
+  }
+  pointerDrag = null;
+  render();
+}
+
+function handleFolderCardClick(id) {
+  if (homeEditMode) return;
+  openFolder(id);
+}
+
+function onSearch() {
+  searchQuery = document.getElementById('search-box').value.trim();
+  if (searchQuery) {
+    if (view !== 'search') prevView = view;
+    view = 'search';
+  } else {
+    view = (prevView === 'cat' && currentCat) ? 'cat' : 'home';
+  }
+  render();
+}
+
+// ── Home: folder grid ──
+function getFolderFavicons(catId) {
+  const items = catId === '__uncat__'
+    ? links.filter(l => !l.catId)
+    : links.filter(l => l.catId === catId);
+  return [...items].sort(compareLinksByOrder).slice(0, 4).map(l => {
+    const domain = getDomain(l.url);
+    return l.faviconUrl || (domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=32` : null);
+  }).filter(Boolean);
+}
+
+function renderFolderCard(id, emoji, name, count, isSystem) {
+  const favicons = getFolderFavicons(id).slice(0, 4);
+  const hasFav   = favicons.length > 0;
+  const emojiCls = hasFav ? 'folder-emoji sm' : 'folder-emoji';
+
+  let favsHtml = '';
+  if (hasFav) {
+    const gridCls = favicons.length === 1 ? 'one' : favicons.length === 3 ? 'three' : '';
+    favsHtml = `<div class="folder-favicons${gridCls ? ' '+gridCls : ''}">
+      ${favicons.map(f => `<img class="folder-fav-img" src="${esc(f)}" onerror="this.style.opacity='0'">`).join('')}
+    </div>`;
+  }
+
+  const actHtml = id === '__uncat__'
+    ? `<div class="folder-acts" onclick="event.stopPropagation()">
+        <button class="folder-act-btn del" title="刪除全部未分類書籤" onclick="deleteUncat()">🗑</button>
+      </div>`
+    : `<div class="folder-acts" onclick="event.stopPropagation()">
+        <button class="folder-act-btn edit" title="重新命名" onclick="editCat(${jsArg(id)})">✏️</button>
+        <button class="folder-act-btn del" title="刪除分類" onclick="deleteCat(${jsArg(id)})">🗑</button>
+      </div>`;
+  const sortableAttrs = !isSystem
+    ? ` data-cat-id="${esc(id)}" onpointerdown="onFolderPointerDown(event, ${jsArg(id)})"`
+    : '';
+  const cls = `folder-card${!isSystem ? ' folder-card-sortable' : ''}`;
+
+  return `<div class="${cls}" onclick="handleFolderCardClick(${jsArg(id)})"${sortableAttrs}>
+    ${actHtml}
+    <div class="folder-icon">
+      <span class="${emojiCls}">${emoji}</span>
+      ${favsHtml}
+    </div>
+    <div class="folder-name">${esc(name)}</div>
+    <div class="folder-count">${count} 個書籤</div>
+  </div>`;
+}
+
+function renderHome() {
+  const grid = document.getElementById('folder-grid');
+  let html = '';
+
+  cats.forEach(c => {
+    const count = links.filter(l => l.catId === c.id).length;
+    html += renderFolderCard(c.id, c.emoji, c.name, count, false);
+  });
+
+  const uncatCount = links.filter(l => !l.catId).length;
+  if (uncatCount > 0) {
+    html += renderFolderCard('__uncat__', '📂', '未分類', uncatCount, true);
+  }
+
+  html += `<div class="folder-card folder-card-add" onclick="openCatModal()">
+    <div class="folder-icon">＋</div>
+    <div class="folder-name" style="color:var(--text-muted)">新增分類</div>
+  </div>`;
+
+  if (!cats.length && !uncatCount) {
+    grid.innerHTML = `<div style="grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:60px 0;color:var(--text-muted)">
+      <div style="font-size:48px">📂</div>
+      <p style="font-size:15px">還沒有任何分類</p>
+      <small>點「新增分類」建立第一個資料夾</small>
+    </div>` + html;
+  } else {
+    grid.innerHTML = html;
+  }
+}
+
+function getSortableFolderEl(id) {
+  return [...document.querySelectorAll('.folder-card-sortable')]
+    .find(el => el.dataset.catId === id);
+}
+
+function animateReorder(container, selector, keyForEl, renderFn) {
+  if (!container) { renderFn(); return; }
+  const before = new Map([...container.querySelectorAll(selector)].map(el => [keyForEl(el), el.getBoundingClientRect()]));
+  renderFn();
+  [...container.querySelectorAll(selector)].forEach(el => {
+    const prev = before.get(keyForEl(el));
+    if (!prev) return;
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    el.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      el.style.transition = REORDER_TRANSITION;
+      el.style.transform = '';
+    });
+    el.addEventListener('transitionend', () => {
+      el.style.transition = '';
+      el.style.transform = '';
+    }, { once: true });
+  });
+}
+
+function renderHomeAnimated() {
+  animateReorder(
+    document.getElementById('folder-grid'),
+    '.folder-card',
+    el => el.dataset.catId || (el.classList.contains('folder-card-add') ? '__add__' : '__empty__'),
+    renderHome
+  );
+}
+
+function schedulePointerReorder(e, type, processMove) {
+  if (!pointerDrag || pointerDrag.type !== type) return;
+  const dx = e.clientX - pointerDrag.startX;
+  const dy = e.clientY - pointerDrag.startY;
+  if (!pointerDrag.active && Math.hypot(dx, dy) < 5) return;
+
+  pointerDrag.active = true;
+  pointerDrag.lastX = e.clientX;
+  pointerDrag.lastY = e.clientY;
+  e.preventDefault();
+
+  if (pointerDrag.raf) return;
+  pointerDrag.raf = requestAnimationFrame(() => {
+    if (!pointerDrag || pointerDrag.type !== type) return;
+    pointerDrag.raf = null;
+    processMove(pointerDrag.lastX, pointerDrag.lastY);
+  });
+}
+
+function cancelPointerReorderFrame() {
+  if (pointerDrag && pointerDrag.raf) {
+    cancelAnimationFrame(pointerDrag.raf);
+    pointerDrag.raf = null;
+  }
+}
+
+function clearFolderDragClasses() {
+  document.querySelectorAll('.folder-card.dragging, .folder-card.drop-target').forEach(el => {
+    el.classList.remove('dragging', 'drop-target');
+  });
+}
+
+function moveCategory(sourceId, targetId) {
+  if (!sourceId || !targetId || sourceId === targetId) return false;
+  const from = cats.findIndex(c => c.id === sourceId);
+  const to = cats.findIndex(c => c.id === targetId);
+  if (from < 0 || to < 0) return false;
+  const [moved] = cats.splice(from, 1);
+  cats.splice(to, 0, moved);
+  save(CATS_KEY, cats);
+  return true;
+}
+
+function onFolderPointerDown(e, id) {
+  if (!homeEditMode || e.button !== 0 || e.target.closest('.folder-acts')) return;
+  pointerDrag = {
+    type: 'category',
+    id,
+    startX: e.clientX,
+    startY: e.clientY,
+    lastX: e.clientX,
+    lastY: e.clientY,
+    raf: null,
+    active: false,
+  };
+  document.addEventListener('pointermove', onFolderPointerMove, { passive: false });
+  document.addEventListener('pointerup', onFolderPointerUp, { once: true });
+  document.addEventListener('pointercancel', onFolderPointerUp, { once: true });
+}
+
+function onFolderPointerMove(e) {
+  schedulePointerReorder(e, 'category', processFolderPointerMove);
+}
+
+function processFolderPointerMove(x, y) {
+  const targetEl = document.elementFromPoint(x, y)?.closest('.folder-card-sortable');
+  const targetId = targetEl?.dataset.catId || null;
+  if (targetId && targetId !== pointerDrag.id && moveCategory(pointerDrag.id, targetId)) {
+    renderHomeAnimated();
+  }
+  const sourceEl = getSortableFolderEl(pointerDrag.id);
+  if (sourceEl) sourceEl.classList.add('dragging');
+}
+
+function onFolderPointerUp() {
+  document.removeEventListener('pointermove', onFolderPointerMove);
+  document.removeEventListener('pointerup', onFolderPointerUp);
+  document.removeEventListener('pointercancel', onFolderPointerUp);
+  if (pointerDrag?.active) {
+    cancelPointerReorderFrame();
+    processFolderPointerMove(pointerDrag.lastX, pointerDrag.lastY);
+  }
+  pointerDrag = null;
+  clearFolderDragClasses();
+}
+
+// ── Bookmark grid ──
+function getCurrentBookmarkItems() {
+  const items = currentCat === '__uncat__'
+    ? links.filter(l => !l.catId)
+    : links.filter(l => l.catId === currentCat);
+  return [...items].sort(compareLinksByOrder);
+}
+
+function renderBookmarks() {
+  const grid  = document.getElementById('bm-grid');
+  const empty = document.getElementById('bm-empty');
+  const items = getCurrentBookmarkItems();
+
+  if (!items.length) { grid.innerHTML = ''; empty.style.display = 'flex'; return; }
+  empty.style.display = 'none';
+  grid.innerHTML = items.map(l => bookmarkCardHtml(l, false, bookmarkSortMode)).join('');
+}
+
+function renderBookmarksAnimated() {
+  animateReorder(
+    document.getElementById('bm-grid'),
+    '.bookmark-card',
+    el => el.dataset.linkId || '',
+    renderBookmarks
+  );
+}
+
+function renderSearch() {
+  const grid   = document.getElementById('search-grid');
+  const empty  = document.getElementById('search-empty');
+  const label  = document.getElementById('search-label');
+  const q      = searchQuery.toLowerCase();
+
+  const items = [...links]
+    .filter(l =>
+      (l.title||'').toLowerCase().includes(q) ||
+      (l.url||'').toLowerCase().includes(q) ||
+      (l.desc||'').toLowerCase().includes(q)
+    )
+    .sort((a,b) => b.createdAt - a.createdAt);
+
+  label.textContent = items.length ? `找到 ${items.length} 個書籤` : '';
+  if (!items.length) { grid.innerHTML = ''; empty.style.display = 'flex'; return; }
+  empty.style.display = 'none';
+  grid.innerHTML = items.map(l => bookmarkCardHtml(l, true)).join('');
+}
+
+function bookmarkCardHtml(l, showCat, sortable) {
+  const cat    = cats.find(c => c.id === l.catId);
+  const domain = getDomain(l.url);
+  const fsrc   = l.faviconUrl || (domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : null);
+  const favHtml = fsrc
+    ? `<img class="card-favicon" src="${esc(fsrc)}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" alt="">
+       <div class="card-favicon-placeholder" style="display:none">🔗</div>`
+    : `<div class="card-favicon-placeholder">🔗</div>`;
+  const catTag = showCat && cat ? `<span class="card-cat-tag">${cat.emoji} ${esc(cat.name)}</span>` : '';
+  const cls = `bookmark-card${sortable ? ' bookmark-card-sortable' : ''}`;
+  const attrs = sortable
+    ? ` data-link-id="${esc(l.id)}" onpointerdown="onBookmarkPointerDown(event, ${jsArg(l.id)})"`
+    : ` data-link-id="${esc(l.id)}"`;
+
+  return `<div class="${cls}" onclick="handleBookmarkCardClick(event, ${jsArg(l.url)})"${attrs}>
+    <div class="card-top">${favHtml}<div class="card-title">${esc(l.title||l.url)}</div></div>
+    ${l.desc ? `<div class="card-desc">${esc(l.desc)}</div>` : ''}
+    <div class="card-url">${esc(domain||l.url)}</div>
+    <div class="card-footer">
+      <div style="display:flex;gap:6px;align-items:center">
+        ${catTag}
+        <span class="card-date">${formatDate(l.createdAt)}</span>
+      </div>
+      <div class="card-actions" onclick="event.stopPropagation()">
+        <button class="card-btn" onclick="editLink(${jsArg(l.id)})">✏️</button>
+        <button class="card-btn del" onclick="deleteLink(${jsArg(l.id)})">🗑</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function handleBookmarkCardClick(e, url) {
+  if (bookmarkSortMode) return;
+  openLink(url);
+}
+
+function getSortableBookmarkEl(id) {
+  return [...document.querySelectorAll('.bookmark-card-sortable')]
+    .find(el => el.dataset.linkId === id);
+}
+
+function clearBookmarkDragClasses() {
+  document.querySelectorAll('.bookmark-card.dragging').forEach(el => el.classList.remove('dragging'));
+}
+
+function moveBookmark(sourceId, targetId) {
+  if (!sourceId || !targetId || sourceId === targetId) return false;
+  const items = getCurrentBookmarkItems();
+  const from = items.findIndex(l => l.id === sourceId);
+  const to = items.findIndex(l => l.id === targetId);
+  if (from < 0 || to < 0) return false;
+  const ordered = [...items];
+  const [moved] = ordered.splice(from, 1);
+  ordered.splice(to, 0, moved);
+  const base = Date.now() + ordered.length;
+  ordered.forEach((item, index) => {
+    item.sortOrder = base - index;
+  });
+  save(LINKS_KEY, links);
+  return true;
+}
+
+function onBookmarkPointerDown(e, id) {
+  if (!bookmarkSortMode || e.button !== 0 || e.target.closest('.card-actions')) return;
+  pointerDrag = {
+    type: 'bookmark',
+    id,
+    startX: e.clientX,
+    startY: e.clientY,
+    lastX: e.clientX,
+    lastY: e.clientY,
+    raf: null,
+    active: false,
+  };
+  document.addEventListener('pointermove', onBookmarkPointerMove, { passive: false });
+  document.addEventListener('pointerup', onBookmarkPointerUp, { once: true });
+  document.addEventListener('pointercancel', onBookmarkPointerUp, { once: true });
+}
+
+function onBookmarkPointerMove(e) {
+  schedulePointerReorder(e, 'bookmark', processBookmarkPointerMove);
+}
+
+function processBookmarkPointerMove(x, y) {
+  const targetEl = document.elementFromPoint(x, y)?.closest('.bookmark-card-sortable');
+  const targetId = targetEl?.dataset.linkId || null;
+  if (targetId && targetId !== pointerDrag.id && moveBookmark(pointerDrag.id, targetId)) {
+    renderBookmarksAnimated();
+  }
+  const sourceEl = getSortableBookmarkEl(pointerDrag.id);
+  if (sourceEl) sourceEl.classList.add('dragging');
+}
+
+function onBookmarkPointerUp() {
+  document.removeEventListener('pointermove', onBookmarkPointerMove);
+  document.removeEventListener('pointerup', onBookmarkPointerUp);
+  document.removeEventListener('pointercancel', onBookmarkPointerUp);
+  if (pointerDrag?.active) {
+    cancelPointerReorderFrame();
+    processBookmarkPointerMove(pointerDrag.lastX, pointerDrag.lastY);
+  }
+  pointerDrag = null;
+  clearBookmarkDragClasses();
+}
+
+function openLink(url) {
+  const opened = window.open('about:blank', '_blank');
+  if (opened) {
+    try { opened.opener = null; } catch {}
+    opened.location.href = url;
+    try { opened.focus(); } catch {}
+  } else {
+    window.location.href = url;
+  }
+}
+
+// ── Category modal ──
+function openCatModal(id, source) {
+  editCatId = id || null;
+  const cat = id ? cats.find(c => c.id === id) : null;
+  document.getElementById('cat-modal-title').textContent = cat ? '編輯分類' : '新增分類';
+  document.getElementById('cat-name-input').value = cat ? cat.name : '';
+  selectedEmoji = cat ? cat.emoji : '📁';
+  renderEmojiPicker();
+  const modal = document.getElementById('cat-modal');
+  modal.classList.toggle('from-link-select', source === 'link-select');
+  modal.classList.add('open');
+  setTimeout(() => document.getElementById('cat-name-input').focus(), 80);
+}
+function closeCatModal(restorePending) {
+  if (restorePending !== false && pendingCatSelectMode) {
+    const select = document.getElementById(pendingCatSelectMode === 'new' ? 'link-cat-new' : 'link-cat');
+    if (select) select.value = pendingCatSelectPrevious || '';
+  }
+  pendingCatSelectMode = null;
+  pendingCatSelectPrevious = '';
+  const modal = document.getElementById('cat-modal');
+  modal.classList.remove('open', 'from-link-select');
+}
+function renderEmojiPicker() {
+  document.getElementById('emoji-picker').innerHTML = EMOJIS.map(e =>
+    `<div class="emoji-opt${e===selectedEmoji?' selected':''}" onclick="pickEmoji(${jsArg(e)})">${e}</div>`
+  ).join('');
+}
+function pickEmoji(e) { selectedEmoji = e; renderEmojiPicker(); }
+function saveCategory() {
+  const name = document.getElementById('cat-name-input').value.trim();
+  if (!name) { alert('請輸入分類名稱'); return; }
+  let savedCatId = editCatId || null;
+  if (editCatId) {
+    const c = cats.find(c => c.id === editCatId);
+    if (c) { c.name = name; c.emoji = selectedEmoji; }
+  } else {
+    const newCat = { id: Date.now().toString(), name, emoji: selectedEmoji };
+    cats.push(newCat);
+    savedCatId = newCat.id;
+  }
+  save(CATS_KEY, cats);
+  const selectMode = pendingCatSelectMode;
+  closeCatModal(false);
+  render();
+  populateCatSelect(selectMode === 'edit' && savedCatId ? savedCatId : '', 'edit');
+  populateCatSelect(selectMode === 'new' && savedCatId ? savedCatId : '', 'new');
+}
+function editCat(id) { openCatModal(id); }
+function deleteUncat() {
+  const count = links.filter(l => !l.catId).length;
+  if (!confirm(`確定刪除「未分類」中的 ${count} 個書籤？此動作無法復原。`)) return;
+  links = links.filter(l => l.catId);
+  save(LINKS_KEY, links);
+  if (currentCat === '__uncat__') goHome();
+  else render();
+}
+function deleteCat(id) {
+  const cat = cats.find(c => c.id === id);
+  if (!cat) return;
+  const count = links.filter(l => l.catId === id).length;
+  const msg = count > 0
+    ? `刪除分類「${cat.name}」後，其中 ${count} 個書籤將變為未分類。確定？`
+    : `確定要刪除分類「${cat.name}」？`;
+  if (!confirm(msg)) return;
+  cats = cats.filter(c => c.id !== id);
+  links.forEach(l => { if (l.catId === id) l.catId = ''; });
+  save(CATS_KEY, cats);
+  save(LINKS_KEY, links);
+  if (currentCat === id) goHome();
+  else render();
+  populateCatSelect('', 'edit'); populateCatSelect('', 'new');
+}
+
+// ── Link modal ──
+function resetSlots() {
+  slots.forEach((s, i) => {
+    clearTimeout(s.timer);
+    s.url = ''; s.title = ''; s.desc = ''; s.faviconUrl = null; s.timer = null;
+    document.getElementById(`slot-url-${i}`).value   = '';
+    document.getElementById(`slot-title-${i}`).value = '';
+    document.getElementById(`slot-desc-${i}`).value  = '';
+    document.getElementById(`slot-st-${i}`).textContent = '';
+    document.getElementById(`slot-st-${i}`).className = 'slot-st';
+    const fav = document.getElementById(`slot-fav-${i}`);
+    fav.src = ''; fav.style.display = 'none';
+    document.getElementById(`slot-fav-ph-${i}`).style.display = '';
+    const dup = document.getElementById(`slot-dup-${i}`);
+    dup.textContent = ''; dup.style.display = 'none';
+  });
+}
+
+function openLinkModal(id, prefillUrl) {
+  editLinkId = id || null;
+  const link = id ? links.find(l => l.id === id) : null;
+
+  if (link) {
+    // edit mode
+    _pendingFaviconUrl = link.faviconUrl || null;
+    document.getElementById('link-modal-title').textContent = '編輯書籤';
+    document.getElementById('link-url').value   = link.url;
+    document.getElementById('link-title').value = link.title;
+    document.getElementById('link-desc').value  = link.desc || '';
+    document.getElementById('fetch-status').textContent = '';
+    document.getElementById('fetch-status').className   = '';
+    hideDupWarning();
+    populateCatSelect(link.catId, 'edit');
+    document.getElementById('new-mode-section').style.display = 'none';
+    document.getElementById('edit-mode-section').style.display = 'block';
+    document.getElementById('link-modal').classList.add('open');
+    setTimeout(() => document.getElementById('link-url').focus(), 80);
+  } else {
+    // new mode (up to 3 URLs)
+    resetSlots();
+    document.getElementById('link-modal-title').textContent = '新增書籤';
+    const catDefault = currentCat && currentCat !== '__uncat__' ? currentCat : '';
+    populateCatSelect(catDefault, 'new');
+    document.getElementById('edit-mode-section').style.display = 'none';
+    document.getElementById('new-mode-section').style.display = 'block';
+    document.getElementById('link-modal').classList.add('open');
+    setTimeout(() => {
+      const inp = document.getElementById('slot-url-0');
+      if (prefillUrl) { inp.value = prefillUrl; onSlotInput(0); }
+      inp.focus();
+    }, 80);
+  }
+}
+
+function closeLinkModal() {
+  slots.forEach(s => clearTimeout(s.timer));
+  document.getElementById('link-modal').classList.remove('open');
+}
+
+function showDupWarning(link) {
+  const el = document.getElementById('dup-warning');
+  document.getElementById('dup-msg').textContent =
+    `「${link.title || link.url}」已存在，儲存將更新現有書籤。`;
+  el.classList.add('show');
+}
+function hideDupWarning() {
+  document.getElementById('dup-warning').classList.remove('show');
+}
+
+function onUrlInput() {
+  clearTimeout(_autoFetchTimer);
+  hideDupWarning();
+  const v = document.getElementById('link-url').value.trim();
+  if (!isValidUrl(v)) return;
+  const dup = findDuplicate(v, editLinkId);
+  if (dup) showDupWarning(dup);
+  _autoFetchTimer = setTimeout(() => {
+    if (!document.getElementById('link-title').value.trim()) fetchMeta(true);
+  }, 800);
+}
+
+function onSlotInput(i) {
+  const s = slots[i];
+  clearTimeout(s.timer);
+  const v = document.getElementById(`slot-url-${i}`).value.trim();
+  const prevUrl = s.url;
+  s.url = v;
+
+  if (prevUrl && prevUrl !== v) {
+    s.title = ''; s.desc = ''; s.faviconUrl = null;
+    document.getElementById(`slot-title-${i}`).value = '';
+    document.getElementById(`slot-desc-${i}`).value = '';
+    const fav = document.getElementById(`slot-fav-${i}`);
+    fav.src = ''; fav.style.display = 'none';
+    document.getElementById(`slot-fav-ph-${i}`).style.display = '';
+  }
+  document.getElementById(`slot-st-${i}`).textContent = '';
+  document.getElementById(`slot-st-${i}`).className = 'slot-st';
+
+  // clear dup
+  const dupEl = document.getElementById(`slot-dup-${i}`);
+  dupEl.style.display = 'none'; dupEl.textContent = '';
+
+  if (!isValidUrl(v)) {
+    return;
+  }
+  const dup = findDuplicate(v, null);
+  if (dup) {
+    dupEl.textContent = `⚠️ 「${dup.title || dup.url}」已存在，儲存時將更新`;
+    dupEl.style.display = 'block';
+  }
+}
+
+async function fetchSlot(i, silent) {
+  const url = slots[i].url;
+  if (!isValidUrl(url)) return;
+  const stEl   = document.getElementById(`slot-st-${i}`);
+  const titleEl = document.getElementById(`slot-title-${i}`);
+  const descEl  = document.getElementById(`slot-desc-${i}`);
+  const favImg  = document.getElementById(`slot-fav-${i}`);
+  const favPh   = document.getElementById(`slot-fav-ph-${i}`);
+
+  if (!silent) { stEl.textContent = '⏳'; stEl.className = 'slot-st'; }
+
+  let title='', desc='', faviconUrl=null;
+  try {
+    const meta = await fetchViaLocalServer(url);
+    title      = meta.title   || '';
+    desc       = meta.desc    || '';
+    faviconUrl = meta.favicon || meta.ogImage || null;
+  } catch {
+    let html = null;
+    try { html = await fetchPageHTML(url); } catch {}
+    if (html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      title      = getMetaTitle(doc)  || '';
+      desc       = getMetaDesc(doc)   || '';
+      faviconUrl = extractFavicon(doc, url);
+    }
+  }
+
+  if (title && !titleEl.value) titleEl.value = title;
+  if (desc  && !descEl.value)  descEl.value  = desc;
+  slots[i].title      = titleEl.value;
+  slots[i].desc       = descEl.value;
+  slots[i].faviconUrl = faviconUrl;
+
+  if (faviconUrl) {
+    favImg.src = faviconUrl; favImg.style.display = '';
+    favPh.style.display = 'none';
+  }
+  const ok = Boolean(title || desc || faviconUrl);
+  stEl.textContent = ok ? '✓' : (silent ? '' : '?');
+  stEl.className   = 'slot-st' + (ok ? ' ok' : '');
+}
+
+async function fetchAllSlots() {
+  const items = slots
+    .map((s, i) => {
+      clearTimeout(s.timer);
+      s.url = document.getElementById(`slot-url-${i}`).value.trim();
+      return { s, i };
+    })
+    .filter(({ s }) => isValidUrl(s.url));
+
+  if (!items.length) { alert('請先填入至少一個有效網址'); return; }
+
+  const fetchBtn = document.getElementById('fetch-new-btn');
+  const saveBtn  = document.getElementById('save-new-btn');
+  fetchBtn.textContent = '擷取中…';
+  fetchBtn.disabled = true;
+  saveBtn.disabled = true;
+
+  await Promise.allSettled(items.map(({ i }) => fetchSlot(i, false)));
+
+  fetchBtn.textContent = '擷取資訊';
+  fetchBtn.disabled = false;
+  saveBtn.disabled = false;
+}
+
+function populateCatSelect(selected, mode) {
+  const opts = '<option value="">— 未分類 —</option>'
+    + cats.map(c => `<option value="${esc(c.id)}"${c.id===(selected||'')?'selected':''}>${c.emoji} ${esc(c.name)}</option>`).join('')
+    + `<option value="${ADD_CAT_OPTION}">＋ 新增分類</option>`;
+  if (!mode || mode === 'edit') {
+    const select = document.getElementById('link-cat');
+    select.innerHTML = opts;
+    select.value = selected || '';
+    select.dataset.lastValue = select.value;
+  }
+  if (!mode || mode === 'new') {
+    const select = document.getElementById('link-cat-new');
+    select.innerHTML = opts;
+    select.value = selected || '';
+    select.dataset.lastValue = select.value;
+  }
+}
+
+function onCatSelectChange(mode) {
+  const select = document.getElementById(mode === 'new' ? 'link-cat-new' : 'link-cat');
+  if (!select) return;
+  if (select.value !== ADD_CAT_OPTION) {
+    select.dataset.lastValue = select.value;
+    return;
+  }
+  pendingCatSelectMode = mode;
+  pendingCatSelectPrevious = select.dataset.lastValue || '';
+  select.value = pendingCatSelectPrevious;
+  openCatModal(null, 'link-select');
+}
+
+async function saveLink() {
+  if (editLinkId !== null) {
+    // ── EDIT MODE ──
+    const url   = document.getElementById('link-url').value.trim();
+    let title   = document.getElementById('link-title').value.trim();
+    let desc    = document.getElementById('link-desc').value.trim();
+    const catId = document.getElementById('link-cat').value;
+
+    if (!url)             { alert('請輸入網址'); return; }
+    if (!isValidUrl(url)) { alert('請輸入有效的網址（需含 http:// 或 https://）'); return; }
+
+    if (!title) {
+      const btn = document.getElementById('save-link-btn');
+      btn.textContent = '擷取中…'; btn.disabled = true;
+      await fetchMeta(true).catch(() => {});
+      btn.textContent = '儲存'; btn.disabled = false;
+      title = document.getElementById('link-title').value.trim();
+      desc  = document.getElementById('link-desc').value.trim();
+    }
+    if (!title) title = getDomain(url) || url;
+
+    const l = links.find(l => l.id === editLinkId);
+    if (l) {
+      const oldCatId = l.catId;
+      l.url = url; l.title = title; l.desc = desc; l.catId = catId;
+      l.faviconUrl = _pendingFaviconUrl || l.faviconUrl || null;
+      if (oldCatId !== catId) l.sortOrder = Date.now();
+    }
+    save(LINKS_KEY, links);
+    closeLinkModal();
+    render();
+    return;
+  }
+
+  // ── NEW MODE: save all filled slots ──
+  const catId = document.getElementById('link-cat-new').value;
+  const btn   = document.getElementById('save-new-btn');
+  slots.forEach((s, i) => { s.url = document.getElementById(`slot-url-${i}`).value.trim(); });
+  const filled = slots.filter(s => isValidUrl(s.url));
+  if (!filled.length) { alert('請至少填入一個有效的網址'); return; }
+
+  btn.textContent = '儲存中…'; btn.disabled = true;
+
+  let saved = 0;
+  slots.forEach((s, i) => {
+    if (!isValidUrl(s.url)) return;
+    let title = document.getElementById(`slot-title-${i}`).value.trim()
+               || getDomain(s.url) || s.url;
+    const desc = document.getElementById(`slot-desc-${i}`).value.trim();
+    const dup = findDuplicate(s.url, null);
+    if (dup) {
+      // update existing
+      dup.url = s.url; dup.title = title; dup.desc = desc || dup.desc || ''; dup.catId = catId;
+      if (s.faviconUrl) dup.faviconUrl = s.faviconUrl;
+      dup.sortOrder = Date.now() + saved;
+    } else {
+      links.push({ id: (Date.now() + saved).toString(), url: s.url, title,
+                   desc, catId, faviconUrl: s.faviconUrl || null,
+                   sortOrder: Date.now() + saved, createdAt: Date.now() + saved });
+    }
+    saved++;
+  });
+
+  if (saved > 0) {
+    save(LINKS_KEY, links);
+    btn.textContent = '儲存'; btn.disabled = false;
+    closeLinkModal();
+    render();
+  }
+}
+
+function editLink(id) { openLinkModal(id); }
+function deleteLink(id) {
+  const l = links.find(l => l.id === id);
+  if (!l || !confirm(`刪除書籤「${l.title||l.url}」？`)) return;
+  links = links.filter(l => l.id !== id);
+  save(LINKS_KEY, links);
+  render();
+}
+
+// ── Fetch meta ──
+const LOCAL_META_SERVER = 'http://localhost:8766/meta';
+const _validHtml = t => t.length > 1000 && /<(?:title|html|head|body)/i.test(t);
+const _streamHead = async r => {
+  if (!r.body) { const t = await r.text(); if (!_validHtml(t)) throw 0; return t; }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let html = '';
+  try {
+    while (html.length < 300*1024) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      html += dec.decode(value, { stream: true });
+      if (/<\/head>/i.test(html)) break;
+    }
+  } finally { reader.cancel(); }
+  if (!_validHtml(html)) throw 0;
+  return html;
+};
+const PROXY_DEFS = [
+  { build: u => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`,
+    extract: async r => { const d = await r.json(); const t = d?.contents||''; if (!_validHtml(t)) throw 0; return t; } },
+  { build: u => `https://corsproxy.io/?${encodeURIComponent(u)}`,   extract: _streamHead },
+  { build: u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, extract: _streamHead },
+  { build: u => `https://thingproxy.freeboard.io/fetch/${encodeURIComponent(u)}`,   extract: _streamHead },
+  { build: u => `https://proxy.cors.sh/${u}`,                                        extract: _streamHead },
+];
+
+async function fetchViaLocalServer(targetUrl) {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+    throw new Error('local metadata server unavailable on hosted PWA');
+  }
+  const res = await fetch(`${LOCAL_META_SERVER}?url=${encodeURIComponent(targetUrl)}`,
+    { signal: AbortSignal.timeout(25000) });
+  if (!res.ok) throw new Error(`server ${res.status}`);
+  const json = await res.json();
+  if (json.status !== 'ok') throw new Error(json.error||'server error');
+  return json;
+}
+async function fetchPageHTML(targetUrl) {
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 10000);
+  try {
+    const html = await Promise.any(
+      PROXY_DEFS.map(async def => {
+        const res = await fetch(def.build(targetUrl), { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return def.extract(res);
+      })
+    );
+    controller.abort();
+    return html;
+  } finally { clearTimeout(tid); }
+}
+
+async function fetchMeta(silent) {
+  const url = document.getElementById('link-url').value.trim();
+  if (!isValidUrl(url)) { if (!silent) setStatus('請先填入有效的網址','err'); return; }
+  const btn = document.getElementById('btn-fetch');
+  if (!silent) { btn.disabled=true; btn.textContent='擷取中…'; setStatus('連線中…'); }
+
+  let title='', desc='', favicon=null;
+  try {
+    const meta = await fetchViaLocalServer(url);
+    title   = meta.title   || '';
+    desc    = meta.desc    || '';
+    favicon = meta.favicon || meta.ogImage || null;
+  } catch {
+    let html = null;
+    try { html = await fetchPageHTML(url); } catch {}
+    if (html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      title   = getMetaTitle(doc)  || '';
+      desc    = getMetaDesc(doc)   || '';
+      favicon = extractFavicon(doc, url);
+    }
+  }
+
+  if (!silent) { btn.disabled=false; btn.textContent='擷取資訊'; }
+
+  if (!title && !desc && !favicon) {
+    if (!silent) setStatus('無法擷取頁面，請手動填入標題','err');
+    return;
+  }
+  if (title && !document.getElementById('link-title').value) document.getElementById('link-title').value = title;
+  if (desc  && !document.getElementById('link-desc').value)  document.getElementById('link-desc').value  = desc;
+  if (favicon) _pendingFaviconUrl = favicon;
+  if (!silent) setStatus(title ? '✓ 擷取成功' : '頁面無標題，請手動填入', title ? 'ok' : '');
+}
+
+function getMetaTitle(doc) {
+  return doc.querySelector('meta[property="og:title"]')?.content
+      || doc.querySelector('meta[name="twitter:title"]')?.content
+      || doc.querySelector('title')?.textContent?.trim() || '';
+}
+function getMetaDesc(doc) {
+  return doc.querySelector('meta[property="og:description"]')?.content
+      || doc.querySelector('meta[name="description"]')?.content || '';
+}
+function extractFavicon(doc, baseUrl) {
+  const selectors = [
+    'link[rel="apple-touch-icon"]',
+    'link[rel="apple-touch-icon-precomposed"]',
+    'link[rel~="icon"][sizes]',
+    'link[rel~="icon"]',
+    'link[rel="shortcut icon"]',
+  ];
+  const sized = [...doc.querySelectorAll('link[rel~="icon"][sizes]')];
+  sized.sort((a,b) => (parseInt(b.getAttribute('sizes'))||0)-(parseInt(a.getAttribute('sizes'))||0));
+  const ordered = [...sized, ...doc.querySelectorAll(selectors.filter(s=>!s.includes('[sizes]')).join(','))];
+  for (const el of ordered) {
+    const href = el.getAttribute('href');
+    if (!href || href.startsWith('data:')) continue;
+    try { return new URL(href, baseUrl).href; } catch {}
+  }
+  return null;
+}
+function setStatus(msg, cls) {
+  const el = document.getElementById('fetch-status');
+  el.textContent = msg; el.className = cls||'';
+}
+
+// ── JSON backup ──
+function createBackupPayload() {
+  return {
+    app: '書籤目錄 PWA',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    categories: cats,
+    links,
+  };
+}
+
+function openDataModal() {
+  updateDataSummary();
+  document.getElementById('data-modal').classList.add('open');
+}
+
+function closeDataModal() {
+  document.getElementById('data-modal').classList.remove('open');
+}
+
+function updateDataSummary() {
+  const el = document.getElementById('data-summary');
+  if (!el) return;
+  el.textContent = `目前有 ${cats.length} 個分類、${links.length} 個書籤。匯入 JSON 時會與現有資料合併，相同 ID 以匯入檔案為準。`;
+}
+
+function exportJson() {
+  download(`bookmark-catalog-${dateStamp()}.json`, JSON.stringify(createBackupPayload(), null, 2), 'application/json');
+}
+
+function importJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const result = mergeBackupIntoState(JSON.parse(String(reader.result)));
+      render();
+      populateCatSelect('', 'edit');
+      populateCatSelect('', 'new');
+      updateDataSummary();
+      window.alert(`匯入完成：${result.categories} 個分類、${result.links} 個書籤`);
+    } catch {
+      window.alert('匯入失敗，請選擇有效的書籤目錄 JSON 檔案。');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function mergeBackupIntoState(parsed, options = {}) {
+  const { sync = true } = options;
+  const importedCats = Array.isArray(parsed?.categories) ? parsed.categories : [];
+  const importedLinks = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.links)
+      ? parsed.links
+      : Array.isArray(parsed?.bookmarks)
+        ? parsed.bookmarks
+        : [];
+  if (!Array.isArray(importedLinks)) throw new Error('Invalid backup');
+
+  const normalizedImportedCats = normalizeCategories(importedCats);
+  const catMap = new Map(cats.map(cat => [cat.id, cat]));
+  normalizedImportedCats.forEach(cat => catMap.set(cat.id, cat));
+  cats = Array.from(catMap.values());
+
+  const normalizedImportedLinks = normalizeLinks(importedLinks, cats);
+  const linkMap = new Map(links.map(link => [link.id, link]));
+  normalizedImportedLinks.forEach(link => linkMap.set(link.id, link));
+  links = Array.from(linkMap.values()).sort(compareLinksByOrder);
+
+  save(CATS_KEY, cats, { sync });
+  save(LINKS_KEY, links, { sync });
+  return { categories: normalizedImportedCats.length, links: normalizedImportedLinks.length };
+}
+
+function download(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function dateStamp() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ── Firebase sync ──
+function openCloudModal(event) {
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
+  renderCloudControls();
+  window.requestAnimationFrame(() => document.getElementById('cloud-modal').classList.add('open'));
+}
+
+function closeCloudModal() {
+  document.getElementById('cloud-modal').classList.remove('open');
+}
+
+function renderCloudControls() {
+  const signedIn = Boolean(firebaseUser);
+  const configured = firebaseConfigured;
+  const btn = document.getElementById('btn-cloud');
+  const title = document.getElementById('cloud-title');
+  const status = document.getElementById('cloud-status');
+  const avatar = document.getElementById('cloud-avatar');
+  const signIn = document.getElementById('cloud-sign-in');
+  const signOut = document.getElementById('cloud-sign-out');
+  const syncNow = document.getElementById('cloud-sync-now');
+
+  if (btn) {
+    btn.classList.toggle('connected', signedIn && !cloudSyncInFlight);
+    btn.classList.toggle('syncing', cloudSyncInFlight);
+    btn.innerHTML = cloudSyncInFlight ? '☁ <span>同步中</span>' : signedIn ? '☁ <span>已登入</span>' : '☁ <span>Firebase</span>';
+  }
+  if (!title || !status || !avatar || !signIn || !signOut || !syncNow) return;
+
+  if (signedIn) {
+    const name = firebaseUser.displayName || 'Google 使用者';
+    title.textContent = name;
+    avatar.innerHTML = firebaseUser.photoURL
+      ? `<img src="${esc(firebaseUser.photoURL)}" alt="">`
+      : esc(name.slice(0, 1).toUpperCase());
+  } else {
+    title.textContent = firebaseInitializing ? 'Firebase 準備中' : '尚未登入';
+    avatar.textContent = '☁';
+  }
+
+  if (cloudSyncInFlight) {
+    status.textContent = '同步中';
+  } else if (cloudStatusMessage) {
+    status.textContent = cloudStatusMessage;
+  } else if (firebaseInitializing) {
+    status.textContent = 'Firebase 準備中';
+  } else if (!configured) {
+    status.textContent = 'Firebase 尚未設定';
+  } else if (!signedIn) {
+    status.textContent = '登入後會自動合併本機與雲端書籤。';
+  } else {
+    status.textContent = firebaseUser.email || '已登入，等待同步';
+  }
+
+  signIn.style.display = signedIn ? 'none' : '';
+  signIn.disabled = firebaseInitializing || !configured || cloudSyncInFlight;
+  signOut.style.display = signedIn ? '' : 'none';
+  signOut.disabled = cloudSyncInFlight;
+  syncNow.disabled = !configured || !signedIn || cloudSyncInFlight;
+}
+
+function queueCloudSync(reason) {
+  if (cloudMergeInProgress || !firebaseConfigured || !firebaseUser || !firebaseDb) {
+    renderCloudControls();
+    return;
+  }
+  if (cloudSyncTimer) window.clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = window.setTimeout(() => performCloudSync(reason, false), 900);
+}
+
+async function performCloudSync(reason, manual) {
+  if (!firebaseConfigured) {
+    cloudStatusMessage = 'Firebase 尚未設定';
+    renderCloudControls();
+    return;
+  }
+  if (!firebaseUser) {
+    cloudStatusMessage = '請先使用 Google 登入';
+    renderCloudControls();
+    if (manual) await signInWithGoogle();
+    return;
+  }
+  if (cloudSyncInFlight) return;
+
+  cloudSyncInFlight = true;
+  cloudStatusMessage = '同步中';
+  renderCloudControls();
+  try {
+    await firebaseModules.setDoc(firebaseSyncRef(), {
+      ...createBackupPayload(),
+      reason,
+      user: firebaseUserProfile(firebaseUser),
+      clientUpdatedAt: new Date().toISOString(),
+      updatedAt: firebaseModules.serverTimestamp(),
+    });
+    cloudStatusMessage = `已同步 ${timeShort(new Date())}`;
+  } catch (error) {
+    cloudStatusMessage = firestoreErrorText(error);
+  } finally {
+    cloudSyncInFlight = false;
+    renderCloudControls();
+  }
+}
+
+async function initFirebaseSync() {
+  const config = firebaseConfig();
+  firebaseConfigured = isValidFirebaseConfig(config);
+  if (!firebaseConfigured) {
+    firebaseInitializing = false;
+    renderCloudControls();
+    return;
+  }
+
+  try {
+    const [appModule, authModule, firestoreModule] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-auth.js`),
+      import(`https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-firestore.js`),
+    ]);
+    firebaseModules = {
+      GoogleAuthProvider: authModule.GoogleAuthProvider,
+      browserLocalPersistence: authModule.browserLocalPersistence,
+      doc: firestoreModule.doc,
+      getDoc: firestoreModule.getDoc,
+      serverTimestamp: firestoreModule.serverTimestamp,
+      setDoc: firestoreModule.setDoc,
+      signInWithPopup: authModule.signInWithPopup,
+      signOut: authModule.signOut,
+    };
+    firebaseApp = appModule.initializeApp(config, 'bookmark-catalog');
+    firebaseAuth = authModule.getAuth(firebaseApp);
+    firebaseDb = firestoreModule.getFirestore(firebaseApp);
+    await authModule.setPersistence(firebaseAuth, authModule.browserLocalPersistence);
+    authModule.onAuthStateChanged(firebaseAuth, (user) => {
+      firebaseUser = user;
+      cloudStatusMessage = user ? 'Google 已登入' : '';
+      renderCloudControls();
+      if (user) mergeCloudBackupAfterLogin();
+    });
+  } catch {
+    firebaseConfigured = false;
+    cloudStatusMessage = 'Firebase 載入失敗';
+  } finally {
+    firebaseInitializing = false;
+    renderCloudControls();
+  }
+}
+
+async function signInWithGoogle() {
+  if (!firebaseConfigured || !firebaseAuth || !firebaseModules) {
+    cloudStatusMessage = 'Firebase 尚未設定';
+    renderCloudControls();
+    return;
+  }
+  if (location.protocol === 'file:') {
+    cloudStatusMessage = '請從 PWA 網址開啟，Firebase 登入不支援本機 HTML';
+    renderCloudControls();
+    return;
+  }
+  const provider = new firebaseModules.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  cloudStatusMessage = '開啟 Google 登入視窗';
+  renderCloudControls();
+  try {
+    await firebaseModules.signInWithPopup(firebaseAuth, provider);
+  } catch (error) {
+    cloudStatusMessage = firebaseAuthErrorText(error);
+    renderCloudControls();
+  }
+}
+
+async function signOutGoogle() {
+  if (!firebaseAuth || !firebaseModules) return;
+  await firebaseModules.signOut(firebaseAuth);
+  firebaseUser = null;
+  cloudStatusMessage = '已登出';
+  renderCloudControls();
+}
+
+async function mergeCloudBackupAfterLogin() {
+  if (!firebaseUser || !firebaseDb || !firebaseModules || cloudSyncInFlight) return;
+  cloudSyncInFlight = true;
+  cloudMergeInProgress = true;
+  cloudStatusMessage = '讀取雲端資料';
+  renderCloudControls();
+  let shouldSync = true;
+  try {
+    const snapshot = await firebaseModules.getDoc(firebaseSyncRef());
+    if (snapshot.exists()) {
+      const result = mergeBackupIntoState(snapshot.data(), { sync: false });
+      cloudStatusMessage = `已合併雲端資料：${result.links} 個書籤`;
+      render();
+    } else {
+      cloudStatusMessage = '已登入，建立雲端備份';
+    }
+  } catch (error) {
+    cloudStatusMessage = `讀取雲端失敗：${firestoreErrorText(error)}`;
+    shouldSync = false;
+  } finally {
+    cloudMergeInProgress = false;
+    cloudSyncInFlight = false;
+    renderCloudControls();
+  }
+  if (shouldSync) queueCloudSync('login');
+}
+
+function firebaseSyncRef() {
+  return firebaseModules.doc(firebaseDb, 'users', firebaseUser.uid, 'backups', 'bookmark-catalog');
+}
+
+function firebaseConfig() {
+  return window.BOOKMARK_FIREBASE_CONFIG || window.I_EXPENSE_FIREBASE_CONFIG || {};
+}
+
+function isValidFirebaseConfig(config) {
+  return Boolean(config && config.apiKey && config.authDomain && config.projectId && config.appId);
+}
+
+function firebaseUserProfile(user) {
+  return {
+    uid: user.uid,
+    email: user.email || '',
+    displayName: user.displayName || '',
+    photoURL: user.photoURL || '',
+  };
+}
+
+function firebaseAuthErrorText(error) {
+  const code = error?.code || '';
+  if (code === 'auth/unauthorized-domain') return 'Firebase 未允許此網域，請在 Firebase Authentication 加入目前網域';
+  if (code === 'auth/popup-blocked') return '登入視窗被瀏覽器阻擋，請允許彈出視窗後重試';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'Google 登入尚未完成';
+  if (code === 'auth/network-request-failed') return '網路連線失敗，請稍後再試';
+  return code ? `Google 登入失敗：${code}` : 'Google 登入失敗';
+}
+
+function firestoreErrorText(error) {
+  const code = error?.code || '';
+  if (code === 'permission-denied') return 'Firestore 權限不足，請確認 rules 允許目前登入帳號寫入';
+  if (code === 'not-found') return 'Firestore 資料庫尚未建立，請先在 Firebase Console 建立 Cloud Firestore';
+  if (code === 'failed-precondition') return 'Firestore 尚未完成設定，請確認資料庫與 rules';
+  if (code === 'unavailable') return 'Firestore 暫時無法連線，請稍後再試';
+  if (code === 'unauthenticated') return 'Google 登入狀態已失效，請重新登入';
+  return code ? `Firestore 同步失敗：${code}` : 'Firestore 同步失敗';
+}
+
+function timeShort(date) {
+  return new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// ── Keyboard shortcuts ──
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeCatModal(); closeLinkModal(); closeCloudModal(); closeDataModal(); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='k') { e.preventDefault(); document.getElementById('search-box').focus(); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='n') { e.preventDefault(); openLinkModal(); }
+});
+document.getElementById('cat-name-input').addEventListener('keydown', e => {
+  if (e.key==='Enter') saveCategory();
+});
+// 貼上 URL 自動開啟新增 modal
+document.addEventListener('paste', e => {
+  const active = document.activeElement;
+  if (active && (active.tagName==='INPUT'||active.tagName==='TEXTAREA')) return;
+  const text = e.clipboardData.getData('text');
+  if (isValidUrl(text)) openLinkModal(null, text);
+});
+['cloud-modal', 'data-modal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    if (e.target.id === id) {
+      if (id === 'cloud-modal') closeCloudModal();
+      else closeDataModal();
+    }
+  });
+});
+
+// ── Init ──
+function showStartupError(err) {
+  console.error(err);
+  const content = document.getElementById('content') || document.body;
+  content.innerHTML = `<div class="view-empty" style="display:flex;min-height:60vh">
+    <div class="ei">⚠️</div>
+    <p>書籤目錄載入失敗</p>
+    <small>${esc(err && err.message ? err.message : err)}</small>
+  </div>`;
+}
+function boot() {
+  try {
+    populateCatSelect('', 'edit');
+    populateCatSelect('', 'new');
+    render();
+    updateDataSummary();
+    renderCloudControls();
+    registerServiceWorker();
+    initFirebaseSync();
+  } catch (err) {
+    showStartupError(err);
+  }
+}
+boot();
+</script>
+</body>
+</html>

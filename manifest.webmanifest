@@ -1,0 +1,19 @@
+{
+  "name": "書籤目錄",
+  "short_name": "書籤",
+  "description": "可離線使用並同步 Firebase 的個人書籤目錄",
+  "start_url": "./?v=2",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f2f4f9",
+  "theme_color": "#4f7cff",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
